@@ -21,7 +21,6 @@ jobs:
 
       - name: Tester l'accès Dropbox
         env:
-          DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
-          DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
+          DROPBOX_APP_KEY: tux4gfzv4qf7bma  # identifiant public de l'app
           DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
         run: python3 tests/test_dropbox.py
