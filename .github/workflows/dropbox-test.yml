@@ -1,0 +1,27 @@
+name: Test Dropbox
+
+# Lancement manuel seulement (onglet Actions > Test Dropbox > Run workflow).
+# Lecture seule : liste le dossier /Classico, ne modifie rien.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TZ: America/Toronto
+
+jobs:
+  test-dropbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Tester l'accès Dropbox
+        env:
+          DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
+          DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
+          DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
+        run: python3 tests/test_dropbox.py
