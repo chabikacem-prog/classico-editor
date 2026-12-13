@@ -1,18 +1,23 @@
 name: Montage quotidien
 
-# Tous les jours à minuit, heure de Toronto (l'heure d'été est gérée par GitHub).
-# Attention : GitHub peut lancer une tâche programmée avec quelques minutes de retard.
 on:
   schedule:
     - cron: '0 0 * * *'
       timezone: 'America/Toronto'
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/montage/**'
+      - 'scripts/lib/dropbox_client.py'
+      - '.github/workflows/daily-editor.yml'
 
 permissions:
   contents: read
 
 env:
   TZ: America/Toronto
+  DROPBOX_APP_KEY: tux4gfzv4qf7bma
 
 concurrency:
   group: daily-editor
@@ -26,19 +31,15 @@ jobs:
       - name: Récupérer le dépôt
         uses: actions/checkout@v4
 
-      - name: Installer FFmpeg
+      - name: Installer FFmpeg et la police
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg
-
-      - name: Heure d'exécution
-        run: |
-          echo "Lancé le $(date '+%Y-%m-%d à %H:%M:%S %Z') (déclencheur : ${{ github.event_name }})"
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
 
       - name: Vérifier FFmpeg
         run: bash tests/test_ffmpeg.sh
 
-      # Étape réservée au futur montage (pas encore de Dropbox ni de montage).
-      - name: Montage (à venir)
-        run: |
-          echo "Aucun script de montage pour l'instant (voir scripts/montage/)."
+      - name: Créer et téléverser un montage
+        env:
+          DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
+        run: python3 scripts/montage/create_one.py
