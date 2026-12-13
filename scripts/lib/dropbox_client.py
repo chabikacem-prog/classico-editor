@@ -1,7 +1,9 @@
 """Petit client Dropbox pour GitHub Actions (bibliothèque standard uniquement).
 
-Lit trois secrets dans l'environnement :
-  DROPBOX_APP_KEY, DROPBOX_APP_SECRET, DROPBOX_REFRESH_TOKEN
+Variables lues dans l'environnement :
+  DROPBOX_APP_KEY        identifiant public de l'app (pas secret)
+  DROPBOX_REFRESH_TOKEN  secret GitHub, obtenu par autorisation PKCE
+  DROPBOX_APP_SECRET     facultatif (inutile avec PKCE)
 Le refresh token est permanent : à chaque exécution, on l'échange contre un
 jeton d'accès de courte durée (environ 4 h).
 """
@@ -24,12 +26,15 @@ def _env(name):
 
 
 def access_token():
-    data = urllib.parse.urlencode({
+    fields = {
         "grant_type": "refresh_token",
         "refresh_token": _env("DROPBOX_REFRESH_TOKEN"),
         "client_id": _env("DROPBOX_APP_KEY"),
-        "client_secret": _env("DROPBOX_APP_SECRET"),
-    }).encode()
+    }
+    secret = os.environ.get("DROPBOX_APP_SECRET", "").strip()
+    if secret:
+        fields["client_secret"] = secret
+    data = urllib.parse.urlencode(fields).encode()
     try:
         with urllib.request.urlopen(urllib.request.Request(TOKEN_URL, data=data), timeout=30) as r:
             token = json.load(r)["access_token"]
