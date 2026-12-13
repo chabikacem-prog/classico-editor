@@ -1,0 +1,18 @@
+# Vidéos et fichiers générés (jamais versionnés)
+output/*
+!output/.gitkeep
+input/*
+!input/.gitkeep
+*.mp4
+*.mov
+*.m4a
+*.wav
+
+# Secrets locaux
+.env
+*.env.local
+
+# Divers
+__pycache__/
+.DS_Store
+Thumbs.db
