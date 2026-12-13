@@ -8,6 +8,7 @@ import sys
 import uuid
 
 ROOT = pathlib.Path.cwd()
+sys.path.insert(0, str(ROOT / "scripts"))
 WORK = ROOT / "work"
 OUT = WORK / "output"
 INPUT = WORK / "input"
@@ -25,7 +26,7 @@ def duration(info):
     return float(info["format"]["duration"])
 
 def main():
-    from scripts.lib.dropbox_client import access_token, list_folder, download, upload
+    from lib.dropbox_client import access_token, list_folder, download, upload
     token = access_token()
     sources = [e for e in list_folder(token, "/Classico/vidéo")
                if e.get(".tag") == "file" and pathlib.Path(e["name"]).suffix.lower() in {".mov", ".mp4", ".m4v"}]
@@ -37,9 +38,8 @@ def main():
         sys.exit("ÉCHEC : aucune piste audio compatible dans /Classico/musique.")
     sources.sort(key=lambda e: e.get("client_modified", ""), reverse=True)
     music = sorted(tracks, key=lambda e: e.get("client_modified", ""), reverse=True)[0]
-    selected = sources[:2]
     local_videos = []
-    for index, item in enumerate(selected, 1):
+    for index, item in enumerate(sources[:2], 1):
         target = INPUT / f"source_{index}{pathlib.Path(item['name']).suffix.lower()}"
         download(token, item["path_lower"], target)
         local_videos.append(target)
