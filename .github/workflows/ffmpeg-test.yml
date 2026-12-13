@@ -1,0 +1,40 @@
+name: Test FFmpeg
+
+# Lancé à chaque modification poussée sur main, ou à la main depuis l'onglet Actions.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TZ: America/Toronto
+
+jobs:
+  test-ffmpeg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Installer FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+
+      - name: Lancer le test FFmpeg
+        run: bash tests/test_ffmpeg.sh
+
+      - name: Conserver la vidéo de test et le rapport (3 jours)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-ffmpeg-${{ github.run_number }}
+          path: |
+            output/test_ffmpeg.mp4
+            output/test_report.txt
+          retention-days: 3
+          if-no-files-found: warn
