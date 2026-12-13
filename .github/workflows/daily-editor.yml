@@ -1,0 +1,44 @@
+name: Montage quotidien
+
+# Tous les jours à minuit, heure de Toronto (l'heure d'été est gérée par GitHub).
+# Attention : GitHub peut lancer une tâche programmée avec quelques minutes de retard.
+on:
+  schedule:
+    - cron: '0 0 * * *'
+      timezone: 'America/Toronto'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TZ: America/Toronto
+
+concurrency:
+  group: daily-editor
+  cancel-in-progress: false
+
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Installer FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+
+      - name: Heure d'exécution
+        run: |
+          echo "Lancé le $(date '+%Y-%m-%d à %H:%M:%S %Z') (déclencheur : ${{ github.event_name }})"
+
+      - name: Vérifier FFmpeg
+        run: bash tests/test_ffmpeg.sh
+
+      # Étape réservée au futur montage (pas encore de Dropbox ni de montage).
+      - name: Montage (à venir)
+        run: |
+          echo "Aucun script de montage pour l'instant (voir scripts/montage/)."
