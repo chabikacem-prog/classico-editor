@@ -122,7 +122,7 @@ def main():
         output = OUT / f"classico-{day}-{index + 1}-{uuid.uuid4().hex[:6]}.mp4"
         inputs = []
         for source_index in sequence:
-            inputs += ["-stream_loop", "-1", "-i", str(usable_sources[source_index]["path"])]
+            inputs += ["-i", str(usable_sources[source_index]["path"])]
         music_index = len(sequence)
         inputs += ["-stream_loop", "-1", "-i", str(usable_tracks[index]["path"])]
 
@@ -131,7 +131,8 @@ def main():
             offset = max(0.0, (usable_sources[source_index]["duration"] - SHOT_SECONDS) * 0.35)
             filters.append(
                 f"[{shot_index}:v:0]trim=start={offset:.3f}:duration={SHOT_SECONDS},"
-                "setpts=PTS-STARTPTS,scale=1080:1920:force_original_aspect_ratio=increase,"
+                "setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=5,"
+                "scale=1080:1920:force_original_aspect_ratio=increase,"
                 "crop=1080:1920,setsar=1,fps=30,format=yuv420p"
                 f"[v{shot_index}]"
             )
