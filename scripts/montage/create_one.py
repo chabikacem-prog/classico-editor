@@ -18,8 +18,7 @@ INPUT.mkdir(parents=True, exist_ok=True)
 VIDEO_EXTS = {".mov", ".mp4", ".m4v"}
 AUDIO_EXTS = {".mp3", ".m4a", ".aac", ".wav", ".mp4", ".mov"}
 TARGET_SECONDS = 15.0
-SEGMENT_SECONDS = 7.5
-MIN_VIDEOS = 6
+MIN_VIDEOS = 3
 OVERLAY = "A STREAMING WEBSITE WORTH EXPLORING"
 
 
@@ -56,16 +55,11 @@ def main():
         if e.get(".tag") == "file" and pathlib.Path(e["name"]).suffix.lower() in AUDIO_EXTS
     ]
     if len(sources) < MIN_VIDEOS:
-        sys.exit(f"ÉCHEC : {MIN_VIDEOS} clips vidéo distincts sont requis pour créer 3 montages sans réutiliser les mêmes clips; {len(sources)} trouvé(s).")
-    if len(tracks) < 3:
-        sys.exit(f"ÉCHEC : 3 pistes audio distinctes sont requises; {len(tracks)} fichier(s) trouvé(s).")
+        sys.exit(f"ÉCHEC : au moins {MIN_VIDEOS} clips vidéo sont requis pour créer 3 montages; {len(sources)} trouvé(s).")
 
-    # Newest clips are prioritized. The six clips are partitioned into three
-    # disjoint pairs, so no source clip is reused within this night's exports.
     sources.sort(key=lambda e: (e.get("client_modified", ""), e.get("name", "")), reverse=True)
     tracks.sort(key=lambda e: (e.get("client_modified", ""), e.get("name", "")), reverse=True)
-    selected_videos = sources[:MIN_VIDEOS]
-    selected_tracks = tracks[:3]
+    selected_videos = sources[:3]
 
     local_videos = []
     for index, item in enumerate(selected_videos, 1):
@@ -75,48 +69,40 @@ def main():
         info = probe(target)
         if not stream(info, "video"):
             sys.exit(f"ÉCHEC : {item['name']} ne contient pas de flux vidéo.")
-        if duration(info) < SEGMENT_SECONDS:
-            sys.exit(f"ÉCHEC : {item['name']} dure moins de {SEGMENT_SECONDS} secondes.")
-        local_videos.append((target, info, item["name"]))
+        local_videos.append((target, item["name"], duration(info)))
 
     local_tracks = []
-    for index, item in enumerate(selected_tracks, 1):
+    for item in tracks:
+        if len(local_tracks) == 3:
+            break
         ext = pathlib.Path(item["name"]).suffix.lower()
-        target = INPUT / f"music_{index}{ext}"
+        target = INPUT / f"music_{len(local_tracks) + 1}{ext}"
         download(token, item["path_lower"], target)
         info = probe(target)
-        if not stream(info, "audio"):
-            sys.exit(f"ÉCHEC : {item['name']} ne contient pas de flux audio.")
-        local_tracks.append((target, item["name"]))
+        if stream(info, "audio"):
+            local_tracks.append((target, item["name"]))
+    if len(local_tracks) < 3:
+        sys.exit(f"ÉCHEC : seulement {len(local_tracks)} pistes avec audio utilisables trouvées; 3 requises.")
 
     font = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
     day = dt.datetime.now().strftime("%Y%m%d")
     created = []
-    for index in range(3):
-        pair = local_videos[index * 2:index * 2 + 2]
+    for index, (video_path, video_name, source_duration) in enumerate(local_videos):
         music_path, music_name = local_tracks[index]
-        offsets = []
-        for segment_index, (_, info, original_name) in enumerate(pair):
-            max_start = max(0.0, duration(info) - SEGMENT_SECONDS)
-            seed = sum((pos + 1) * ord(char) for pos, char in enumerate(original_name))
-            offsets.append((seed % 100000) / 100000 * max_start if max_start else 0.0)
-
         output = OUT / f"classico-{day}-{index + 1}-{uuid.uuid4().hex[:6]}.mp4"
         filters = (
-            f"[0:v]trim=start={offsets[0]:.3f}:duration={SEGMENT_SECONDS},setpts=PTS-STARTPTS,"
-            "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,fps=30,format=yuv420p[v0];"
-            f"[1:v]trim=start={offsets[1]:.3f}:duration={SEGMENT_SECONDS},setpts=PTS-STARTPTS,"
-            "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,fps=30,format=yuv420p[v1];"
-            "[v0][v1]concat=n=2:v=1:a=0[base];"
-            f"[base]drawtext=fontfile='{font}':text='{OVERLAY}':"
+            f"[0:v]trim=duration={TARGET_SECONDS},setpts=PTS-STARTPTS,"
+            "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
+            "setsar=1,fps=30,format=yuv420p,"
+            f"drawtext=fontfile='{font}':text='{OVERLAY}':"
             "fontcolor=white:fontsize=46:borderw=3:bordercolor=black@0.65:"
             "x=(w-text_w)/2:y=h*0.075:box=1:boxcolor=black@0.32:boxborderw=22[v]"
         )
         run([
             "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-            "-i", str(pair[0][0]), "-i", str(pair[1][0]),
+            "-stream_loop", "-1", "-i", str(video_path),
             "-stream_loop", "-1", "-i", str(music_path),
-            "-filter_complex", filters, "-map", "[v]", "-map", "2:a:0",
+            "-filter_complex", filters, "-map", "[v]", "-map", "1:a:0",
             "-t", str(TARGET_SECONDS), "-c:v", "libx264", "-preset", "medium", "-crf", "21",
             "-pix_fmt", "yuv420p", "-r", "30", "-c:a", "aac", "-b:a", "192k",
             "-af", "afade=t=out:st=13.8:d=1.2", "-movflags", "+faststart",
@@ -142,11 +128,14 @@ def main():
         remote = f"/Classico/finished video/{output.name}"
         upload(token, output, remote)
         created.append(remote)
-        print(f"SUCCÈS : {output.name} validée ({secs:.2f}s), audio={music_name}, clips={pair[0][2]} + {pair[1][2]}, téléversée dans {remote}")
+        print(
+            f"SUCCÈS : {output.name} validée ({secs:.2f}s), source={video_name} "
+            f"({source_duration:.2f}s; répétée si nécessaire), audio={music_name}, téléversée dans {remote}"
+        )
 
-    if len(created) < 3:
-        sys.exit(f"ÉCHEC : seulement {len(created)} montage(s) créé(s); minimum requis : 3.")
-    print("SUCCÈS FINAL : 3 montages distincts validés et téléversés. Aucun clip source n'a été réutilisé dans cette série.")
+    if len(created) != 3:
+        sys.exit(f"ÉCHEC : seulement {len(created)} montage(s) créé(s); 3 requis.")
+    print("SUCCÈS FINAL : 3 montages validés et téléversés. Chaque vidéo peut utiliser un seul clip source.")
 
 
 if __name__ == "__main__":
