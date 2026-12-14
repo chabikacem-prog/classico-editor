@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build one vertical Classico montage and upload it only after validation."""
+"""Build three distinct vertical Classico edits and upload only validated exports."""
 import datetime as dt
 import json
 import pathlib
@@ -15,97 +15,139 @@ INPUT = WORK / "input"
 OUT.mkdir(parents=True, exist_ok=True)
 INPUT.mkdir(parents=True, exist_ok=True)
 
+VIDEO_EXTS = {".mov", ".mp4", ".m4v"}
+AUDIO_EXTS = {".mp3", ".m4a", ".aac", ".wav", ".mp4", ".mov"}
+TARGET_SECONDS = 15.0
+SEGMENT_SECONDS = 7.5
+MIN_VIDEOS = 6
+OVERLAY = "A STREAMING WEBSITE WORTH EXPLORING"
+
+
 def run(cmd):
     subprocess.run(cmd, check=True)
 
+
 def probe(path):
-    raw = subprocess.check_output(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)], text=True)
+    raw = subprocess.check_output(
+        ["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)],
+        text=True,
+    )
     return json.loads(raw)
+
 
 def duration(info):
     return float(info["format"]["duration"])
 
+
+def stream(info, kind):
+    return next((s for s in info.get("streams", []) if s.get("codec_type") == kind), None)
+
+
 def main():
     from lib.dropbox_client import access_token, list_folder, download, upload
+
     token = access_token()
-    sources = [e for e in list_folder(token, "/Classico/vidéo")
-               if e.get(".tag") == "file" and pathlib.Path(e["name"]).suffix.lower() in {".mov", ".mp4", ".m4v"}]
-    tracks = [e for e in list_folder(token, "/Classico/musique")
-              if e.get(".tag") == "file" and pathlib.Path(e["name"]).suffix.lower() in {".mp3", ".m4a", ".aac", ".wav"}]
-    if len(sources) < 2:
-        sys.exit("ÉCHEC : il faut au moins deux clips vidéo dans /Classico/vidéo.")
-    if not tracks:
-        sys.exit("ÉCHEC : aucune piste audio compatible dans /Classico/musique.")
-    sources.sort(key=lambda e: e.get("client_modified", ""), reverse=True)
-    music = sorted(tracks, key=lambda e: e.get("client_modified", ""), reverse=True)[0]
+    sources = [
+        e for e in list_folder(token, "/Classico/vidéo")
+        if e.get(".tag") == "file" and pathlib.Path(e["name"]).suffix.lower() in VIDEO_EXTS
+    ]
+    tracks = [
+        e for e in list_folder(token, "/Classico/musique")
+        if e.get(".tag") == "file" and pathlib.Path(e["name"]).suffix.lower() in AUDIO_EXTS
+    ]
+    if len(sources) < MIN_VIDEOS:
+        sys.exit(f"ÉCHEC : {MIN_VIDEOS} clips vidéo distincts sont requis pour créer 3 montages sans réutiliser les mêmes clips; {len(sources)} trouvé(s).")
+    if len(tracks) < 3:
+        sys.exit(f"ÉCHEC : 3 pistes audio distinctes sont requises; {len(tracks)} fichier(s) trouvé(s).")
+
+    # Newest clips are prioritized. The six clips are partitioned into three
+    # disjoint pairs, so no source clip is reused within this night's exports.
+    sources.sort(key=lambda e: (e.get("client_modified", ""), e.get("name", "")), reverse=True)
+    tracks.sort(key=lambda e: (e.get("client_modified", ""), e.get("name", "")), reverse=True)
+    selected_videos = sources[:MIN_VIDEOS]
+    selected_tracks = tracks[:3]
+
     local_videos = []
-    for index, item in enumerate(sources[:2], 1):
-        target = INPUT / f"source_{index}{pathlib.Path(item['name']).suffix.lower()}"
+    for index, item in enumerate(selected_videos, 1):
+        ext = pathlib.Path(item["name"]).suffix.lower()
+        target = INPUT / f"source_{index}{ext}"
         download(token, item["path_lower"], target)
-        local_videos.append(target)
-    music_path = INPUT / ("music" + pathlib.Path(music["name"]).suffix.lower())
-    download(token, music["path_lower"], music_path)
+        info = probe(target)
+        if not stream(info, "video"):
+            sys.exit(f"ÉCHEC : {item['name']} ne contient pas de flux vidéo.")
+        if duration(info) < SEGMENT_SECONDS:
+            sys.exit(f"ÉCHEC : {item['name']} dure moins de {SEGMENT_SECONDS} secondes.")
+        local_videos.append((target, info, item["name"]))
 
-    infos = [probe(p) for p in local_videos]
-    for p, info in zip(local_videos, infos):
-        if not any(s.get("codec_type") == "video" for s in info.get("streams", [])):
-            sys.exit(f"ÉCHEC : {p.name} ne contient pas de flux vidéo.")
-        if duration(info) < 7.5:
-            sys.exit(f"ÉCHEC : {p.name} dure moins de 7,5 secondes.")
-    if not any(s.get("codec_type") == "audio" for s in probe(music_path).get("streams", [])):
-        sys.exit("ÉCHEC : le fichier musical ne contient pas de flux audio.")
+    local_tracks = []
+    for index, item in enumerate(selected_tracks, 1):
+        ext = pathlib.Path(item["name"]).suffix.lower()
+        target = INPUT / f"music_{index}{ext}"
+        download(token, item["path_lower"], target)
+        info = probe(target)
+        if not stream(info, "audio"):
+            sys.exit(f"ÉCHEC : {item['name']} ne contient pas de flux audio.")
+        local_tracks.append((target, item["name"]))
 
-    day = dt.datetime.now().timetuple().tm_yday
-    offsets = []
-    for i, info in enumerate(infos):
-        max_start = max(0.0, duration(info) - 7.75)
-        offsets.append((day * (i + 3) * 1.37) % max_start if max_start else 0.0)
-
-    output = OUT / f"classico-{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:8]}.mp4"
     font = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-    filters = (
-        f"[0:v]trim=start={offsets[0]:.3f}:duration=7.5,setpts=PTS-STARTPTS,"
-        "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,fps=30,format=yuv420p[v0];"
-        f"[1:v]trim=start={offsets[1]:.3f}:duration=7.5,setpts=PTS-STARTPTS,"
-        "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,fps=30,format=yuv420p[v1];"
-        "[v0][v1]concat=n=2:v=1:a=0[base];"
-        f"[base]drawtext=fontfile='{font}':text='LOOK AT THIS STREAMING WEBSITE':"
-        "fontcolor=white:fontsize=48:borderw=3:bordercolor=black@0.65:"
-        "x=(w-text_w)/2:y=h*0.10:box=1:boxcolor=black@0.35:boxborderw=24:"
-        "enable='between(t,0,7.5)',"
-        f"drawtext=fontfile='{font}':text='A BANGER I JUST FOUND':"
-        "fontcolor=white:fontsize=54:borderw=3:bordercolor=black@0.65:"
-        "x=(w-text_w)/2:y=h*0.10:box=1:boxcolor=black@0.35:boxborderw=24:"
-        "enable='between(t,7.5,15)'[v]"
-    )
-    run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-         "-i", str(local_videos[0]), "-i", str(local_videos[1]),
-         "-stream_loop", "-1", "-i", str(music_path),
-         "-filter_complex", filters, "-map", "[v]", "-map", "2:a:0",
-         "-t", "15", "-c:v", "libx264", "-preset", "medium", "-crf", "21",
-         "-pix_fmt", "yuv420p", "-r", "30", "-c:a", "aac", "-b:a", "192k",
-         "-shortest", "-movflags", "+faststart",
-         "-metadata", "comment=Classico montage; burned-in text overlay", str(output)])
+    day = dt.datetime.now().strftime("%Y%m%d")
+    created = []
+    for index in range(3):
+        pair = local_videos[index * 2:index * 2 + 2]
+        music_path, music_name = local_tracks[index]
+        offsets = []
+        for segment_index, (_, info, original_name) in enumerate(pair):
+            max_start = max(0.0, duration(info) - SEGMENT_SECONDS)
+            seed = sum((pos + 1) * ord(char) for pos, char in enumerate(original_name))
+            offsets.append((seed % 100000) / 100000 * max_start if max_start else 0.0)
 
-    result = probe(output)
-    secs = duration(result)
-    streams = result.get("streams", [])
-    video = next((s for s in streams if s.get("codec_type") == "video"), None)
-    audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
-    if not 10 <= secs <= 20:
-        sys.exit(f"ÉCHEC validation : durée {secs:.2f}s hors plage 10–20s.")
-    if not video or not audio:
-        sys.exit("ÉCHEC validation : flux vidéo ou audio manquant.")
-    if (int(video.get("width", 0)), int(video.get("height", 0))) != (1080, 1920):
-        sys.exit("ÉCHEC validation : résolution incorrecte.")
-    if video.get("codec_name") != "h264" or video.get("pix_fmt") != "yuv420p":
-        sys.exit("ÉCHEC validation : encodage vidéo incorrect.")
-    if audio.get("codec_name") != "aac":
-        sys.exit("ÉCHEC validation : encodage audio incorrect.")
-    run(["ffmpeg", "-v", "error", "-i", str(output), "-f", "null", "-"])
-    remote = f"/Classico/finished video/{output.name}"
-    upload(token, output, remote)
-    print(f"SUCCÈS : montage validé ({secs:.2f}s) et téléversé dans {remote}")
+        output = OUT / f"classico-{day}-{index + 1}-{uuid.uuid4().hex[:6]}.mp4"
+        filters = (
+            f"[0:v]trim=start={offsets[0]:.3f}:duration={SEGMENT_SECONDS},setpts=PTS-STARTPTS,"
+            "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,fps=30,format=yuv420p[v0];"
+            f"[1:v]trim=start={offsets[1]:.3f}:duration={SEGMENT_SECONDS},setpts=PTS-STARTPTS,"
+            "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,fps=30,format=yuv420p[v1];"
+            "[v0][v1]concat=n=2:v=1:a=0[base];"
+            f"[base]drawtext=fontfile='{font}':text='{OVERLAY}':"
+            "fontcolor=white:fontsize=46:borderw=3:bordercolor=black@0.65:"
+            "x=(w-text_w)/2:y=h*0.075:box=1:boxcolor=black@0.32:boxborderw=22[v]"
+        )
+        run([
+            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+            "-i", str(pair[0][0]), "-i", str(pair[1][0]),
+            "-stream_loop", "-1", "-i", str(music_path),
+            "-filter_complex", filters, "-map", "[v]", "-map", "2:a:0",
+            "-t", str(TARGET_SECONDS), "-c:v", "libx264", "-preset", "medium", "-crf", "21",
+            "-pix_fmt", "yuv420p", "-r", "30", "-c:a", "aac", "-b:a", "192k",
+            "-af", "afade=t=out:st=13.8:d=1.2", "-movflags", "+faststart",
+            "-metadata", "comment=Classico streaming website montage; text overlay at top",
+            str(output),
+        ])
+
+        result = probe(output)
+        secs = duration(result)
+        video = stream(result, "video")
+        audio = stream(result, "audio")
+        if not 10 <= secs <= 20:
+            sys.exit(f"ÉCHEC validation : {output.name}, durée {secs:.2f}s hors plage 10–20s.")
+        if not video or not audio:
+            sys.exit(f"ÉCHEC validation : flux vidéo ou audio manquant dans {output.name}.")
+        if (int(video.get("width", 0)), int(video.get("height", 0))) != (1080, 1920):
+            sys.exit(f"ÉCHEC validation : résolution incorrecte dans {output.name}.")
+        if video.get("codec_name") != "h264" or video.get("pix_fmt") != "yuv420p":
+            sys.exit(f"ÉCHEC validation : encodage vidéo incorrect dans {output.name}.")
+        if audio.get("codec_name") != "aac":
+            sys.exit(f"ÉCHEC validation : encodage audio incorrect dans {output.name}.")
+        run(["ffmpeg", "-v", "error", "-i", str(output), "-f", "null", "-"])
+        remote = f"/Classico/finished video/{output.name}"
+        upload(token, output, remote)
+        created.append(remote)
+        print(f"SUCCÈS : {output.name} validée ({secs:.2f}s), audio={music_name}, clips={pair[0][2]} + {pair[1][2]}, téléversée dans {remote}")
+
+    if len(created) < 3:
+        sys.exit(f"ÉCHEC : seulement {len(created)} montage(s) créé(s); minimum requis : 3.")
+    print("SUCCÈS FINAL : 3 montages distincts validés et téléversés. Aucun clip source n'a été réutilisé dans cette série.")
+
 
 if __name__ == "__main__":
     main()
