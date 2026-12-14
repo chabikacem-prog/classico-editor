@@ -139,25 +139,25 @@ def main():
         joined = "".join(f"[v{i}]" for i in range(len(sequence)))
         title_top, title_bottom = TITLES[index]
         ass_file = OUT / f"title-{index + 1}.ass"
-        header = r"{\\an8\\pos(540,175)\\fs30\\b1\\fsp8\\c&H00F4F1E9&\\bord0\\shad2}" + "C L A S S I C O  P R E S E N T S"
-        gold_year = r"{\\c&H0068BCE7&}2026"
+        header = r"{\an8\pos(540,175)\fs30\b1\fsp8\c&H00F4F1E9&\bord0\shad2}" + "C L A S S I C O  P R E S E N T S"
+        gold_year = r"{\c&H0068BCE7&}2026"
         if "2026" in title_bottom:
             title_bottom = title_bottom.replace("2026", gold_year)
-        main_title = r"{\\an8\\pos(540,300)\\fs78\\b1\\fsp0\\c&H00FFFFFF&\\bord1\\shad4}" + title_top + r"\\N" + title_bottom
+        main_title = r"{\an8\pos(540,300)\fs78\b1\fsp0\c&H00FFFFFF&\bord1\shad4}" + title_top + r"\N" + title_bottom
         ass_file.write_text(
-            "[Script Info]\\n"
-            "ScriptType: v4.00+\\n"
-            "PlayResX: 1080\\n"
-            "PlayResY: 1920\\n"
-            "ScaledBorderAndShadow: yes\\n"
-            "WrapStyle: 2\\n"
-            "[V4+ Styles]\\n"
-            "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\\n"
-            "Style: Default,DejaVu Sans,78,&H00FFFFFF,&H000000FF,&H99000000,&H66000000,1,0,0,0,100,100,0,0,1,2,3,8,50,50,0,1\\n"
-            "[Events]\\n"
-            "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\\n"
-            "Dialogue: 0,0:00:00.00,0:00:15.00,Default,,0,0,0,," + header + "\\n"
-            "Dialogue: 1,0:00:00.00,0:00:15.00,Default,,0,0,0,," + main_title + "\\n",
+            "[Script Info]\n"
+            "ScriptType: v4.00+\n"
+            "PlayResX: 1080\n"
+            "PlayResY: 1920\n"
+            "ScaledBorderAndShadow: yes\n"
+            "WrapStyle: 2\n"
+            "[V4+ Styles]\n"
+            "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+            "Style: Default,DejaVu Sans,78,&H00FFFFFF,&H000000FF,&H99000000,&H66000000,1,0,0,0,100,100,0,0,1,2,3,8,50,50,0,1\n"
+            "[Events]\n"
+            "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+            "Dialogue: 0,0:00:00.00,0:00:15.00,Default,,0,0,0,," + header + "\n"
+            "Dialogue: 1,0:00:00.00,0:00:15.00,Default,,0,0,0,," + main_title + "\n",
             encoding="utf-8",
         )
         ass_path = ass_file.as_posix()
