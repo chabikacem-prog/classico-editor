@@ -51,6 +51,19 @@ def main():
     from lib.dropbox_client import access_token, list_folder, download, upload
 
     token = access_token()
+    # Avoid duplicate batches when a prior run has already uploaded today's three cuts.
+    today_prefix = f"classico-{dt.datetime.now().strftime('%Y%m%d')}-"
+    now_utc = dt.datetime.now(dt.timezone.utc)
+    recent_exports = [
+        e for e in list_folder(token, "/Classico/finished video")
+        if e.get(".tag") == "file"
+        and e.get("name", "").startswith(today_prefix)
+        and e.get("server_modified")
+        and (now_utc - dt.datetime.fromisoformat(e["server_modified"].replace("Z", "+00:00"))).total_seconds() < 1200
+    ]
+    if len(recent_exports) >= 3:
+        print(f"IGNORÉ : {len(recent_exports)} exports Classico récents existent déjà dans Dropbox; aucun doublon créé.")
+        return
     sources = [
         e for e in list_folder(token, "/Classico/vidéo")
         if e.get(".tag") == "file" and pathlib.Path(e["name"]).suffix.lower() in VIDEO_EXTS
