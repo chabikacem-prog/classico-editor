@@ -20,7 +20,7 @@ env:
   DROPBOX_APP_KEY: tux4gfzv4qf7bma
 
 concurrency:
-  group: daily-editor
+  group: daily-editor-v2
   cancel-in-progress: false
 
 jobs:
