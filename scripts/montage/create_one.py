@@ -19,7 +19,7 @@ VIDEO_EXTS = {".mov", ".mp4", ".m4v"}
 AUDIO_EXTS = {".mp3", ".m4a", ".aac", ".wav", ".mp4", ".mov"}
 TARGET_SECONDS = 15.0
 MIN_VIDEOS = 3
-OVERLAY = "A STREAMING WEBSITE WORTH EXPLORING"
+OVERLAY = "Your streaming website"
 
 
 def run(cmd):
@@ -84,7 +84,7 @@ def main():
     if len(local_tracks) < 3:
         sys.exit(f"ÉCHEC : seulement {len(local_tracks)} pistes avec audio utilisables trouvées; 3 requises.")
 
-    font = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+    font = "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"
     day = dt.datetime.now().strftime("%Y%m%d")
     created = []
     for index, (video_path, video_name, source_duration) in enumerate(local_videos):
@@ -95,8 +95,9 @@ def main():
             "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
             "setsar=1,fps=30,format=yuv420p,"
             f"drawtext=fontfile='{font}':text='{OVERLAY}':"
-            "fontcolor=white:fontsize=46:borderw=3:bordercolor=black@0.65:"
-            "x=(w-text_w)/2:y=h*0.075:box=1:boxcolor=black@0.32:boxborderw=22[v]"
+            "fontcolor=white:fontsize=40:borderw=1:bordercolor=black@0.25:"
+            "shadowcolor=black@0.65:shadowx=2:shadowy=2:"
+            "x=(w-text_w)/2:y=h*0.07:fix_bounds=1[v]"
         )
         run([
             "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
