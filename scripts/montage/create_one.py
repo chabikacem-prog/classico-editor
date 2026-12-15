@@ -7,6 +7,8 @@ import subprocess
 import sys
 import uuid
 
+from PIL import ImageFont
+
 ROOT = pathlib.Path.cwd()
 sys.path.insert(0, str(ROOT / "scripts"))
 WORK = ROOT / "work"
@@ -19,6 +21,8 @@ VIDEO_EXTS = {".mov", ".mp4", ".m4v"}
 AUDIO_EXTS = {".mp3", ".m4a", ".aac", ".wav", ".mp4", ".mov"}
 TARGET_SECONDS = 15.0
 SHOT_SECONDS = 5.0
+TITLE_FONT_SIZE = 72
+TITLE_GAP = 18
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 TITLES = [
     ("THE BEST STREAMING", "WEBSITES OF 2026"),
@@ -84,7 +88,7 @@ def main():
         target = INPUT / f"source_{len(usable_sources) + 1}{pathlib.Path(item['name']).suffix.lower()}"
         download(token, item["path_lower"], target)
         info = probe(target)
-        if stream(info, "video") and duration(info) > 0:
+        if stream(info, "video") and duration(info) >= 0.05:
             usable_sources.append({"path": target, "name": item["name"], "duration": duration(info)})
     if len(usable_sources) < 3:
         sys.exit(f"ÉCHEC : seulement {len(usable_sources)} clips vidéo utilisables trouvés; 3 requis.")
@@ -134,6 +138,7 @@ def main():
     for index, sequence in enumerate(sequences):
         output = OUT / f"classico-{day}-{index + 1}-{uuid.uuid4().hex[:6]}.mp4"
         inputs = []
+        segment_lengths = []
         for source_index in sequence:
             inputs += ["-i", str(usable_sources[source_index]["path"])]
         music_index = len(sequence)
@@ -141,22 +146,31 @@ def main():
 
         filters = []
         for shot_index, source_index in enumerate(sequence):
-            offset = max(0.0, (usable_sources[source_index]["duration"] - SHOT_SECONDS) * 0.35)
+            source_duration = usable_sources[source_index]["duration"]
+            offset = max(0.0, (source_duration - SHOT_SECONDS) * 0.35)
+            shot_duration = min(SHOT_SECONDS, source_duration - offset)
+            if shot_duration <= 0.05:
+                sys.exit(f"ÉCHEC : durée exploitable trop courte pour {usable_sources[source_index]['name']}.")
+            segment_lengths.append(shot_duration)
             filters.append(
-                f"[{shot_index}:v:0]trim=start={offset:.3f}:duration={SHOT_SECONDS},"
-                "setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=5,"
+                f"[{shot_index}:v:0]trim=start={offset:.3f}:duration={shot_duration:.3f},"
+                "setpts=PTS-STARTPTS,"
                 "scale=1080:1920:force_original_aspect_ratio=increase,"
                 "crop=1080:1920,setsar=1,fps=30,format=yuv420p"
                 f"[v{shot_index}]"
             )
+        total_seconds = sum(segment_lengths)
+        if total_seconds <= 0.05:
+            sys.exit("ÉCHEC : durée totale des clips insuffisante.")
         joined = "".join(f"[v{i}]" for i in range(len(sequence)))
         title_top, title_bottom = TITLES[index]
-        if title_bottom == "WEBSITES OF":
-            phrase_x = "(w-773.19)/2"
-            year_x = "726"
-        else:
-            phrase_x = "(w-626.09)/2"
-            year_x = "653"
+        title_prefix = title_bottom.rsplit(" 2026", 1)[0]
+        title_font = ImageFont.truetype(FONT, TITLE_FONT_SIZE)
+        prefix_width = title_font.getlength(title_prefix)
+        year_width = title_font.getlength("2026")
+        full_line_width = prefix_width + TITLE_GAP + year_width
+        phrase_x = (1080 - full_line_width) / 2
+        year_x = phrase_x + prefix_width + TITLE_GAP
         filters.append(f"{joined}concat=n={len(sequence)}:v=1:a=0,")
         filters[-1] += (
             "eq=brightness=-0.08:saturation=0.92,"
@@ -168,25 +182,30 @@ def main():
             "fontcolor=white:fontsize=72:borderw=0:"
             "shadowcolor=black@0.78:shadowx=2:shadowy=3:"
             "x=(w-text_w)/2:y=245,"
-            f"drawtext=fontfile='{FONT}':text='{title_bottom}':"
-            "fontcolor=white:fontsize=72:borderw=0:"
+            f"drawtext=fontfile='{FONT}':text='{title_prefix}':"
+            f"fontcolor=white:fontsize={TITLE_FONT_SIZE}:borderw=0:"
             "shadowcolor=black@0.78:shadowx=2:shadowy=3:"
-            f"x={phrase_x}:y=335,"
+            f"x={phrase_x:.2f}:y=335,"
             f"drawtext=fontfile='{FONT}':text='2026':"
-            "fontcolor=0xE7BC68:fontsize=72:borderw=0:"
+            f"fontcolor=0xE7BC68:fontsize={TITLE_FONT_SIZE}:borderw=0:"
             "shadowcolor=black@0.78:shadowx=2:shadowy=3:"
-            f"x={year_x}:y=335[vout]"
+            f"x={year_x:.2f}:y=335[vout]"
+        )
+        fade_duration = min(1.2, total_seconds)
+        fade_start = max(0.0, total_seconds - fade_duration)
+        filters.append(
+            f"[{music_index}:a:0]atrim=duration={total_seconds:.3f},"
+            "asetpts=PTS-STARTPTS,volume=0.85,"
+            f"afade=t=out:st={fade_start:.3f}:d={fade_duration:.3f}[aout]"
         )
         run([
             "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
             *inputs,
             "-filter_complex", ";".join(filters),
-            "-map", "[vout]", "-map", f"{music_index}:a:0",
-            "-t", str(TARGET_SECONDS),
+            "-map", "[vout]", "-map", "[aout]",
             "-c:v", "libx264", "-preset", "medium", "-crf", "20",
             "-pix_fmt", "yuv420p", "-r", "30",
             "-c:a", "aac", "-b:a", "192k",
-            "-af", "volume=0.85,afade=t=out:st=13.8:d=1.2",
             "-movflags", "+faststart",
             "-metadata", "comment=Classico streaming website montage; multi-clip edit; title at top",
             str(output),
@@ -196,8 +215,8 @@ def main():
         secs = duration(result)
         video = stream(result, "video")
         audio = stream(result, "audio")
-        if not 10 <= secs <= 20 or not video or not audio:
-            sys.exit(f"ÉCHEC validation : {output.name}, durée={secs:.2f}s ou flux manquant.")
+        if not 1 <= secs <= TARGET_SECONDS + 0.5 or not video or not audio:
+            sys.exit(f"ÉCHEC validation : {output.name}, durée={secs:.2f}s (attendu <= {TARGET_SECONDS:.1f}s) ou flux manquant.")
         if (int(video.get("width", 0)), int(video.get("height", 0))) != (1080, 1920):
             sys.exit(f"ÉCHEC validation : résolution incorrecte dans {output.name}.")
         if video.get("codec_name") != "h264" or video.get("pix_fmt") != "yuv420p" or audio.get("codec_name") != "aac":
