@@ -34,7 +34,7 @@ jobs:
       - name: Installer FFmpeg et la police
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core python3-pil
 
       - name: Vérifier FFmpeg
         run: bash tests/test_ffmpeg.sh
