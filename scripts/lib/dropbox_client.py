@@ -66,7 +66,9 @@ def download(token, path, dest):
 
 def upload(token, local_path, remote_path, mode="add"):
     data = Path(local_path).read_bytes()
-    args = {"path": remote_path, "mode": mode, "autorename": False, "strict_conflict": mode == "add"}
+    args = {"path": remote_path, "mode": mode, "autorename": False}
+    if mode == "add":
+        args["strict_conflict"] = True
     req = urllib.request.Request(
         f"{CONTENT}/files/upload", data=data, method="POST",
         headers={"Authorization": f"Bearer {token}",
