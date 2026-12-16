@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create three distinct Classico edits, with persistent clip rotation and optional Gemini vision."""
+"""Create three distinct Classico edits using local FFmpeg analysis and persistent clip rotation."""
 import base64
 import datetime as dt
 import json
@@ -14,9 +14,9 @@ import uuid
 
 from PIL import ImageFont
 try:
-    from gemini_editor import build_edit_plans, review_render
+    from local_editor import build_edit_plans, review_render
 except ModuleNotFoundError:
-    from scripts.montage.gemini_editor import build_edit_plans, review_render
+    from scripts.montage.local_editor import build_edit_plans, review_render
 
 ROOT = pathlib.Path.cwd()
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -34,7 +34,6 @@ TITLE_FONT_SIZE = 72
 TITLE_GAP = 18
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 HISTORY_PATH = "/Classico/.classico_history.json"
-GEMINI_MODEL = "gemini-2.5-flash"
 
 
 def run(cmd):
@@ -78,49 +77,6 @@ def frame_for(path, seconds, dest):
     run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", f"{seconds:.3f}",
          "-i", str(path), "-frames:v", "1", "-vf", "scale=768:-2", "-q:v", "4", str(dest)])
     return dest
-
-
-def vision_analysis(sequence):
-    """Create a grounded overlay from representative frames across all three selected clips."""
-    key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if not key:
-        return None
-    frames, parts = [], []
-    try:
-        for item in sequence:
-            frame = INPUT / f"vision_{uuid.uuid4().hex[:8]}.jpg"
-            frame_for(item["path"], min(max(item["duration"] * 0.5, 0.1), max(item["duration"] - 0.1, 0.1)), frame)
-            frames.append(frame)
-            parts.append({"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(frame.read_bytes()).decode("ascii")}})
-        prompt = (
-            "These are representative frames from three clips that will appear together in one short streaming-site montage. "
-            "Describe only what is genuinely visible across the frames. Return JSON only with keys: category (2-4 factual words), "
-            "line1 (max 24 chars), line2 (max 24 chars), accent (gold, silver, or muted_red). "
-            "Write restrained editorial English; no superlatives, no unsupported claims, no year, no claim about free access. "
-            "The title must fit the combined visual subject, not just one frame."
-        )
-        payload = {"contents": [{"parts": [{"text": prompt}] + parts}],
-                   "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2}}
-        req = urllib.request.Request(
-            f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={key}",
-            data=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
-        with urllib.request.urlopen(req, timeout=45) as response:
-            result = json.load(response)
-        item = json.loads(result["candidates"][0]["content"]["parts"][0]["text"])
-        def clean(value):
-            return "".join(ch for ch in " ".join(str(value).split()) if ch.isalnum() or ch in " &!?-").upper()[:24]
-        line1, line2 = clean(item.get("line1", "")), clean(item.get("line2", ""))
-        if not line1 or not line2:
-            return None
-        return {"category": " ".join(str(item.get("category", "Visual content")).split())[:32],
-                "line1": line1, "line2": line2,
-                "accent": item.get("accent") if item.get("accent") in {"gold", "silver", "muted_red"} else "gold"}
-    except (urllib.error.URLError, urllib.error.HTTPError, KeyError, ValueError, IndexError, OSError, subprocess.CalledProcessError) as exc:
-        print(f"AVERTISSEMENT : analyse visuelle Gemini indisponible: {exc}")
-        return None
-    finally:
-        for frame in frames:
-            frame.unlink(missing_ok=True)
 
 
 def select_sequences(clips, history, day):
@@ -213,8 +169,6 @@ def main():
     if len(usable_sources) < 5:
         sys.exit(f"ÉCHEC : {len(usable_sources)} clips utilisables. Il en faut au moins 5 pour varier réellement trois montages.")
 
-    if not os.environ.get("GEMINI_API_KEY", "").strip():
-        sys.exit("ÉCHEC : GEMINI_API_KEY absent. Aucun montage non piloté par Gemini ne sera publié.")
     plans = build_edit_plans(usable_sources, history)
     clip_by_id = {item["id"]: item for item in usable_sources}
     sequences = [[clip_by_id[shot["clip_id"]] for shot in plan["clips"]] for plan in plans]
@@ -245,7 +199,7 @@ def main():
             offset = float(shot["start"])
             shot_duration = min(float(shot["end"]) - offset, SHOT_SECONDS, item["duration"] - offset)
             if offset < 0 or shot_duration <= 0.25 or offset + shot_duration > item["duration"] + 0.02:
-                sys.exit(f"ÉCHEC : extrait Gemini invalide pour {item['name']}.")
+                sys.exit(f"ÉCHEC : extrait local invalide pour {item['name']}.")
             segment_lengths.append(shot_duration)
             filters.append(
                 f"[{shot_index}:v:0]trim=start={offset:.3f}:duration={shot_duration:.3f},"
