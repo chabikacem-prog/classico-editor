@@ -2,6 +2,7 @@
 import json
 import os
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -104,7 +105,7 @@ def analyze_clip(clip, key):
             "Clip duration: %.3f seconds." % clip["duration"]
         )
         result = generate([
-            {"file_data": {"mime_type": mime, "file_uri": uploaded["uri"]}},
+            {"fileData": {"mimeType": mime, "fileUri": uploaded["uri"]}},
             {"text": prompt},
         ], key)
         shots = []
