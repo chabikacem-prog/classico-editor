@@ -23,7 +23,12 @@ jobs:
       - name: Installer FFmpeg
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg
+          sudo apt-get install -y -qq ffmpeg python3-pil
+
+      - name: Vérifier la syntaxe et la sélection des clips
+        run: |
+          python3 -m py_compile scripts/montage/create_one.py scripts/montage/gemini_editor.py scripts/lib/dropbox_client.py
+          python3 tests/test_selection.py
 
       - name: Lancer le test FFmpeg
         run: bash tests/test_ffmpeg.sh
