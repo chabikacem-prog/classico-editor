@@ -30,29 +30,45 @@ def _excerpt(clip):
 
 
 def build_edit_plans(clips, history):
+    """Build three distinct edits from a balanced local rotation."""
+    from itertools import combinations
     if len(clips) < 5:
         raise RuntimeError("Au moins cinq clips sont nécessaires pour trois montages distincts.")
-    try:
-        from create_one import select_sequences
-    except ModuleNotFoundError:
-        from scripts.montage.create_one import select_sequences
-    sequences = select_sequences(clips, history, "")
+    usage = history.setdefault("clips", {})
+    ordered = sorted(clips, key=lambda c: c.get("modified_ts", 0))
+    third = max(1, len(ordered) // 3)
+    old_ids = {c["id"] for c in ordered[:third]}
+    new_ids = {c["id"] for c in ordered[-third:]}
+    candidates = []
+    for group in combinations(clips, 3):
+        ids = {c["id"] for c in group}
+        if len(ids) != 3 or not ids.intersection(old_ids) or not ids.intersection(new_ids):
+            continue
+        cost = sum(usage.get(c["id"], {}).get("uses", 0) for c in group)
+        candidates.append((cost, tuple(sorted(ids)), group))
+    candidates.sort(key=lambda item: (item[0], item[1]))
+    chosen, signatures = [], set()
+    for _, signature, group in candidates:
+        if signature in signatures:
+            continue
+        chosen.append(group)
+        signatures.add(signature)
+        if len(chosen) == 3:
+            break
+    if len(chosen) != 3:
+        raise RuntimeError("Pas assez de combinaisons de clips anciens et récents.")
     titles = [
         ("LOOK WHAT'S HERE", "STREAMING FINDS", "gold"),
         ("A WORLD TO EXPLORE", "ON SCREEN", "silver"),
         ("YOUR NEXT DISCOVERY", "STREAMING", "muted_red"),
     ]
     plans = []
-    for index, sequence in enumerate(sequences):
+    for index, sequence in enumerate(chosen):
         selected = [{"clip_id": clip["id"], **_excerpt(clip)} for clip in sequence]
         line1, line2, accent = titles[index]
         plans.append({"clips": selected, "line1": line1, "line2": line2, "accent": accent})
-    signatures = [frozenset(x["clip_id"] for x in p["clips"]) for p in plans]
-    if len(set(signatures)) != 3:
-        raise RuntimeError("La rotation locale n'a pas produit trois montages distincts.")
     print("LOCAL EDITOR: trois sélections distinctes préparées avec détection de scènes FFmpeg.")
     return plans
-
 
 def review_render(path, expected_overlay):
     probe = subprocess.run(
