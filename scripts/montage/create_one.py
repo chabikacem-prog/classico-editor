@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Create three distinct Classico edits using local FFmpeg analysis and persistent clip rotation."""
-import base64
 import datetime as dt
 import json
 import os
@@ -8,8 +7,6 @@ import pathlib
 import random
 import subprocess
 import sys
-import urllib.error
-import urllib.request
 import uuid
 
 from PIL import ImageFont
