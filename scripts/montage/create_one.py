@@ -13,6 +13,7 @@ import urllib.request
 import uuid
 
 from PIL import ImageFont
+from gemini_editor import build_edit_plans
 
 ROOT = pathlib.Path.cwd()
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -209,7 +210,11 @@ def main():
     if len(usable_sources) < 5:
         sys.exit(f"ÉCHEC : {len(usable_sources)} clips utilisables. Il en faut au moins 5 pour varier réellement trois montages.")
 
-    sequences = select_sequences(usable_sources, history, day)
+    if not os.environ.get("GEMINI_API_KEY", "").strip():
+        sys.exit("ÉCHEC : GEMINI_API_KEY absent. Aucun montage non piloté par Gemini ne sera publié.")
+    plans = build_edit_plans(usable_sources, history)
+    clip_by_id = {item["id"]: item for item in usable_sources}
+    sequences = [[clip_by_id[shot["clip_id"]] for shot in plan["clips"]] for plan in plans]
 
     usable_tracks = []
     seen_hashes = set()
@@ -228,15 +233,16 @@ def main():
         sys.exit(f"ÉCHEC : seulement {len(usable_tracks)} pistes audio distinctes utilisables trouvées; 3 requises.")
 
     rendered = []
-    for index, sequence in enumerate(sequences):
+    for index, plan in enumerate(plans):
+        sequence = sequences[index]
         output = OUT / f"classico-{day}-{index + 1}-{uuid.uuid4().hex[:6]}.mp4"
         inputs, segment_lengths, filters = [], [], []
-        for shot_index, item in enumerate(sequence):
+        for shot_index, (item, shot) in enumerate(zip(sequence, plan["clips"])):
             inputs += ["-i", str(item["path"])]
-            offset = max(0.0, (item["duration"] - SHOT_SECONDS) * 0.35)
-            shot_duration = min(SHOT_SECONDS, item["duration"] - offset)
-            if shot_duration <= 0.05:
-                sys.exit(f"ÉCHEC : durée exploitable trop courte pour {item['name']}.")
+            offset = float(shot["start"])
+            shot_duration = min(float(shot["end"]) - offset, SHOT_SECONDS, item["duration"] - offset)
+            if offset < 0 or shot_duration <= 0.25 or offset + shot_duration > item["duration"] + 0.02:
+                sys.exit(f"ÉCHEC : extrait Gemini invalide pour {item['name']}.")
             segment_lengths.append(shot_duration)
             filters.append(
                 f"[{shot_index}:v:0]trim=start={offset:.3f}:duration={shot_duration:.3f},"
@@ -247,13 +253,9 @@ def main():
         inputs += ["-stream_loop", "-1", "-i", str(usable_tracks[index]["path"])]
         total_seconds = sum(segment_lengths)
         joined = "".join(f"[v{i}]" for i in range(len(sequence)))
-        visual = vision_analysis(sequence)
-        if visual:
-            line1, line2 = visual["line1"], visual["line2"]
-            accents = {"gold": "0xE7BC68", "silver": "0xD6DCE5", "muted_red": "0xB96B68"}
-            accent = accents[visual["accent"]]
-        else:
-            line1, line2, accent = "A CLOSER LOOK AT", "WHAT IS ON SCREEN", "0xD6DCE5"
+        line1, line2 = plan["line1"], plan["line2"]
+        accents = {"gold": "0xE7BC68", "silver": "0xD6DCE5", "muted_red": "0xB96B68"}
+        accent = accents[plan["accent"]]
         title_font = ImageFont.truetype(FONT, TITLE_FONT_SIZE)
         width1, width2 = title_font.getlength(line1), title_font.getlength(line2)
         year_width = title_font.getlength("2026")
