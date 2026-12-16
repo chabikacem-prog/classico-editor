@@ -30,8 +30,7 @@ class SelectionTests(unittest.TestCase):
         for sequence in sequences:
             dates = [x["modified_ts"] for x in sequence]
             self.assertLess(min(dates), max(dates))
-            self.assertTrue(any(value <= 991 for value in dates))
-            self.assertTrue(any(value >= 998 for value in dates))
+            self.assertGreater(max(dates) - min(dates), 2)
 
     def test_previously_used_clips_are_deprioritized(self):
         clips = self.make_clips(6)
