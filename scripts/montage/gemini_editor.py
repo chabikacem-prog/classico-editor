@@ -198,3 +198,38 @@ def build_edit_plans(clips, history):
         plans.append({"clips": shots, "line1": line1, "line2": line2, "accent": accent})
     print("GEMINI: three edit plans validated (clip selection, excerpts, order and titles).")
     return plans
+
+
+def review_render(path, expected_overlay):
+    """Ask Gemini to inspect each final render before Dropbox upload."""
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not key:
+        raise RuntimeError("GEMINI_API_KEY missing during final quality review.")
+    uploaded, mime = upload_video(str(path), key)
+    name = uploaded.get("name")
+    try:
+        uploaded = wait_active(uploaded, key)
+        prompt = (
+            "You are the final quality-control editor. Inspect this complete rendered vertical video. "
+            "Return JSON only: {pass:boolean, freeze_or_stutter:boolean, overlay_relevant:boolean, "
+            "text_legible:boolean, issues:[string]}. Verify that motion remains natural throughout, "
+            "there are no accidental frozen frames or stutters, the overlay accurately describes the "
+            "actual footage, every line is readable and fully inside the frame, and the year/overlay "
+            "alignment is clean. Expected main overlay text: " + expected_overlay + ". "
+            "Set pass=true only if all checks pass. If a problem is visible, set the relevant flag false "
+            "and explain it briefly in issues. Do not fail solely because the footage contains an intentional "
+            "brief static shot; fail only for an apparent rendering freeze or playback defect."
+        )
+        result = generate([
+            {"fileData": {"mimeType": mime, "fileUri": uploaded["uri"]}},
+            {"text": prompt},
+        ], key, 0.1)
+        if (result.get("pass") is not True or result.get("freeze_or_stutter") is not False
+                or result.get("overlay_relevant") is not True or result.get("text_legible") is not True):
+            raise RuntimeError("Gemini final review rejected the render: " +
+                               json.dumps(result.get("issues", []), ensure_ascii=False))
+        print("GEMINI QA: final render approved; no freeze/stutter or overlay issue reported.")
+        return result
+    finally:
+        if name:
+            delete_file(name, key)
