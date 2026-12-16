@@ -42,4 +42,5 @@ jobs:
       - name: Créer et téléverser un montage
         env:
           DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python3 scripts/montage/create_one.py
