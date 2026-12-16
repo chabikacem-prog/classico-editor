@@ -76,57 +76,47 @@ def frame_for(path, seconds, dest):
     return dest
 
 
-def vision_analysis(path, seconds, name):
-    """Return grounded short overlay copy from one representative frame when Gemini is configured."""
+def vision_analysis(sequence):
+    """Create a grounded overlay from representative frames across all three selected clips."""
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
         return None
-    frame = INPUT / f"vision_{uuid.uuid4().hex[:8]}.jpg"
-    frame_for(path, min(max(seconds * 0.5, 0.1), max(seconds - 0.1, 0.1)), frame)
-    mime = "image/jpeg"
-    payload = {
-        "contents": [{
-            "parts": [
-                {"text": (
-                    "Analyze this video frame for a tasteful streaming-site discovery montage. "
-                    "Do not infer whether it is a movie or series unless visually unmistakable. "
-                    "Return JSON only with keys: category (2-4 words, factual), line1 (max 24 chars), "
-                    "line2 (max 24 chars), accent (one of gold, silver, muted_red). "
-                    "Write restrained editorial English. No superlatives, no unsupported claims, "
-                    "no year, no claims about free access. Filename for context only: " + name
-                )},
-                {"inline_data": {"mime_type": mime, "data": base64.b64encode(frame.read_bytes()).decode("ascii")}}
-            ]
-        }],
-        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2}
-    }
-    req = urllib.request.Request(
-        f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={key}",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
+    frames, parts = [], []
     try:
+        for item in sequence:
+            frame = INPUT / f"vision_{uuid.uuid4().hex[:8]}.jpg"
+            frame_for(item["path"], min(max(item["duration"] * 0.5, 0.1), max(item["duration"] - 0.1, 0.1)), frame)
+            frames.append(frame)
+            parts.append({"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(frame.read_bytes()).decode("ascii")}})
+        prompt = (
+            "These are representative frames from three clips that will appear together in one short streaming-site montage. "
+            "Describe only what is genuinely visible across the frames. Return JSON only with keys: category (2-4 factual words), "
+            "line1 (max 24 chars), line2 (max 24 chars), accent (gold, silver, or muted_red). "
+            "Write restrained editorial English; no superlatives, no unsupported claims, no year, no claim about free access. "
+            "The title must fit the combined visual subject, not just one frame."
+        )
+        payload = {"contents": [{"parts": [{"text": prompt}] + parts}],
+                   "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2}}
+        req = urllib.request.Request(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={key}",
+            data=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
         with urllib.request.urlopen(req, timeout=45) as response:
             result = json.load(response)
-        text = result["candidates"][0]["content"]["parts"][0]["text"]
-        item = json.loads(text)
-        allowed = {"gold", "silver", "muted_red"}
-        line1 = " ".join(str(item.get("line1", "")).split())[:24]
-        line2 = " ".join(str(item.get("line2", "")).split())[:24]
+        item = json.loads(result["candidates"][0]["content"]["parts"][0]["text"])
+        def clean(value):
+            return "".join(ch for ch in " ".join(str(value).split()) if ch.isalnum() or ch in " &!?-")[:24]
+        line1, line2 = clean(item.get("line1", "")), clean(item.get("line2", ""))
         if not line1 or not line2:
             return None
-        return {
-            "category": " ".join(str(item.get("category", "Visual content")).split())[:32],
-            "line1": line1.replace("'", "\\'").replace(":", "\\:"),
-            "line2": line2.replace("'", "\\'").replace(":", "\\:"),
-            "accent": item.get("accent") if item.get("accent") in allowed else "gold",
-        }
-    except (urllib.error.URLError, urllib.error.HTTPError, KeyError, ValueError, IndexError) as exc:
-        print(f"AVERTISSEMENT : analyse visuelle Gemini indisponible pour {name}: {exc}")
+        return {"category": " ".join(str(item.get("category", "Visual content")).split())[:32],
+                "line1": line1, "line2": line2,
+                "accent": item.get("accent") if item.get("accent") in {"gold", "silver", "muted_red"} else "gold"}
+    except (urllib.error.URLError, urllib.error.HTTPError, KeyError, ValueError, IndexError, OSError) as exc:
+        print(f"AVERTISSEMENT : analyse visuelle Gemini indisponible: {exc}")
         return None
     finally:
-        frame.unlink(missing_ok=True)
+        for frame in frames:
+            frame.unlink(missing_ok=True)
 
 
 def select_sequences(clips, history, day):
@@ -243,7 +233,7 @@ def main():
         inputs += ["-stream_loop", "-1", "-i", str(usable_tracks[index]["path"])]
         total_seconds = sum(segment_lengths)
         joined = "".join(f"[v{i}]" for i in range(len(sequence)))
-        visual = vision_analysis(sequence[0]["path"], sequence[0]["duration"], sequence[0]["name"])
+        visual = vision_analysis(sequence)
         if visual:
             line1, line2 = visual["line1"], visual["line2"]
             accents = {"gold": "0xE7BC68", "silver": "0xD6DCE5", "muted_red": "0xB96B68"}
