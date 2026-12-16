@@ -111,7 +111,7 @@ def vision_analysis(sequence):
         return {"category": " ".join(str(item.get("category", "Visual content")).split())[:32],
                 "line1": line1, "line2": line2,
                 "accent": item.get("accent") if item.get("accent") in {"gold", "silver", "muted_red"} else "gold"}
-    except (urllib.error.URLError, urllib.error.HTTPError, KeyError, ValueError, IndexError, OSError) as exc:
+    except (urllib.error.URLError, urllib.error.HTTPError, KeyError, ValueError, IndexError, OSError, subprocess.CalledProcessError) as exc:
         print(f"AVERTISSEMENT : analyse visuelle Gemini indisponible: {exc}")
         return None
     finally:
