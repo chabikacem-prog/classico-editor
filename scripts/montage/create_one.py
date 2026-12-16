@@ -13,7 +13,10 @@ import urllib.request
 import uuid
 
 from PIL import ImageFont
-from gemini_editor import build_edit_plans
+try:
+    from gemini_editor import build_edit_plans
+except ModuleNotFoundError:
+    from scripts.montage.gemini_editor import build_edit_plans
 
 ROOT = pathlib.Path.cwd()
 sys.path.insert(0, str(ROOT / "scripts"))
