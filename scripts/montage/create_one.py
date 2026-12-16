@@ -130,41 +130,30 @@ def vision_analysis(path, seconds, name):
 
 
 def select_sequences(clips, history, day):
-    """Balance unseen/new footage with underused older clips; each edit has 3 unique shots."""
-    if len(clips) < 3:
-        raise RuntimeError("Au moins 3 clips utilisables sont requis.")
-    rng = random.Random(day)
+    """Build three different 3-clip sets, balancing freshness and prior usage."""
+    if len(clips) < 5:
+        raise RuntimeError("Au moins 5 clips utilisables sont requis pour varier trois montages.")
     usage = history.setdefault("clips", {})
-    ordered = sorted(
-        clips,
-        key=lambda c: (
-            usage.get(c["id"], {}).get("uses", 0),
-            0 if not usage.get(c["id"]) else 1,
-            -c["modified_ts"],
-            c["name"].lower(),
-        ),
-    )
-    # Rotate tie order deterministically so daily batches do not keep starting with the same files.
-    if len(ordered) > 1:
-        shift = int(day[-2:]) % len(ordered)
-        ordered = ordered[shift:] + ordered[:shift]
-    sequences = []
-    remaining = ordered[:]
-    for batch_index in range(3):
-        pool = remaining if len(remaining) >= 3 else ordered
-        chosen = pool[:3]
-        if len(chosen) < 3:
-            raise RuntimeError("Impossible de composer trois plans distincts dans un montage.")
-        # Avoid identical clip sets across edits; rotate to another trio if needed.
-        if any({x["id"] for x in chosen} == {x["id"] for x in prev} for prev in sequences):
-            chosen = pool[1:4] if len(pool) >= 4 else pool[-3:]
-        if any({x["id"] for x in chosen} == {x["id"] for x in prev} for prev in sequences):
-            raise RuntimeError("Pas assez de clips distincts pour créer trois montages réellement différents.")
-        rng.shuffle(chosen)
+    ordered = sorted(clips, key=lambda c: (usage.get(c["id"], {}).get("uses", 0), 0 if not usage.get(c["id"]) else 1, -c["modified_ts"], c["name"].lower()))
+    shift = int(day[-2:]) % len(ordered)
+    ordered = ordered[shift:] + ordered[:shift]
+    n = len(ordered)
+    starts = [0, max(1, n // 3), max(2, (2 * n) // 3)]
+    sequences, seen_sets = [], set()
+    for start in starts:
+        chosen = [ordered[(start + offset) % n] for offset in range(3)]
+        signature = frozenset(item["id"] for item in chosen)
+        if len(signature) != 3 or signature in seen_sets:
+            for candidate_start in range(n):
+                candidate = [ordered[(candidate_start + offset) % n] for offset in range(3)]
+                candidate_signature = frozenset(item["id"] for item in candidate)
+                if len(candidate_signature) == 3 and candidate_signature not in seen_sets:
+                    chosen, signature = candidate, candidate_signature
+                    break
+        if len(signature) != 3 or signature in seen_sets:
+            raise RuntimeError("Pas assez de combinaisons pour trois montages distincts.")
+        seen_sets.add(signature)
         sequences.append(chosen)
-        for item in chosen:
-            if item in remaining:
-                remaining.remove(item)
     return sequences
 
 
@@ -317,7 +306,7 @@ def main():
     history["updated_at"] = timestamp
     history_file = OUT / "classico_history.json"
     history_file.write_text(json.dumps(history, ensure_ascii=False, indent=2), encoding="utf-8")
-    upload(token, history_file, HISTORY_PATH)
+    upload(token, history_file, HISTORY_PATH, mode="overwrite")
     print("SUCCÈS : trois montages validés, clips suivis dans un historique persistant, exports téléversés.")
 
 
