@@ -125,8 +125,6 @@ def select_sequences(clips, history, day):
         raise RuntimeError("Au moins 5 clips utilisables sont requis pour varier trois montages.")
     usage = history.setdefault("clips", {})
     ordered = sorted(clips, key=lambda c: (usage.get(c["id"], {}).get("uses", 0), 0 if not usage.get(c["id"]) else 1, -c["modified_ts"], c["name"].lower()))
-    shift = int(day[-2:]) % len(ordered)
-    ordered = ordered[shift:] + ordered[:shift]
     n = len(ordered)
     starts = [0, max(1, n // 3), max(2, (2 * n) // 3)]
     sequences, seen_sets = [], set()
