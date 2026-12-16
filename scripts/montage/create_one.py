@@ -136,15 +136,20 @@ def select_sequences(clips, history, day):
             ordered.append(tier.pop(0))
             if tier:
                 ordered.append(tier.pop(-1))
-    n = len(ordered)
-    starts = [0, max(1, n // 3), max(2, (2 * n) // 3)]
+    newer_pool = ordered[::2]
+    older_pool = ordered[1::2]
+    if not older_pool:
+        raise RuntimeError("Pas assez de clips anciens pour mélanger les époques.")
     sequences, seen_sets = [], set()
-    for start in starts:
-        chosen = [ordered[(start + offset) % n] for offset in range(3)]
+    for index in range(3):
+        first = newer_pool[(2 * index) % len(newer_pool)]
+        second = older_pool[index % len(older_pool)]
+        third = newer_pool[(2 * index + 1) % len(newer_pool)]
+        chosen = [first, second, third]
         signature = frozenset(item["id"] for item in chosen)
         if len(signature) != 3 or signature in seen_sets:
-            for candidate_start in range(n):
-                candidate = [ordered[(candidate_start + offset) % n] for offset in range(3)]
+            for old_item in older_pool:
+                candidate = [first, old_item, third]
                 candidate_signature = frozenset(item["id"] for item in candidate)
                 if len(candidate_signature) == 3 and candidate_signature not in seen_sets:
                     chosen, signature = candidate, candidate_signature
