@@ -26,6 +26,7 @@ concurrency:
 
 jobs:
   daily:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -42,7 +43,7 @@ jobs:
 
       - name: Vérifier le code et la sélection des clips
         run: |
-          python3 -m py_compile scripts/montage/create_one.py scripts/lib/dropbox_client.py
+          python3 -m py_compile scripts/montage/create_one.py scripts/montage/gemini_editor.py scripts/lib/dropbox_client.py
           python3 tests/test_selection.py
 
       - name: Créer et téléverser un montage
