@@ -39,6 +39,11 @@ jobs:
       - name: Vérifier FFmpeg
         run: bash tests/test_ffmpeg.sh
 
+      - name: Vérifier le code et la sélection des clips
+        run: |
+          python3 -m py_compile scripts/montage/create_one.py scripts/lib/dropbox_client.py
+          python3 tests/test_selection.py
+
       - name: Créer et téléverser un montage
         env:
           DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
