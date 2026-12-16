@@ -104,7 +104,7 @@ def vision_analysis(sequence):
             result = json.load(response)
         item = json.loads(result["candidates"][0]["content"]["parts"][0]["text"])
         def clean(value):
-            return "".join(ch for ch in " ".join(str(value).split()) if ch.isalnum() or ch in " &!?-")[:24]
+            return "".join(ch for ch in " ".join(str(value).split()) if ch.isalnum() or ch in " &!?-").upper()[:24]
         line1, line2 = clean(item.get("line1", "")), clean(item.get("line2", ""))
         if not line1 or not line2:
             return None
@@ -253,7 +253,7 @@ def main():
             accents = {"gold": "0xE7BC68", "silver": "0xD6DCE5", "muted_red": "0xB96B68"}
             accent = accents[visual["accent"]]
         else:
-            line1, line2, accent = "A CLOSER LOOK AT", "WHAT'S ON SCREEN", "0xD6DCE5"
+            line1, line2, accent = "A CLOSER LOOK AT", "WHAT IS ON SCREEN", "0xD6DCE5"
         title_font = ImageFont.truetype(FONT, TITLE_FONT_SIZE)
         width1, width2 = title_font.getlength(line1), title_font.getlength(line2)
         if max(width1, width2) > 1000:
