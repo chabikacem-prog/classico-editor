@@ -256,7 +256,11 @@ def main():
             line1, line2, accent = "A CLOSER LOOK AT", "WHAT IS ON SCREEN", "0xD6DCE5"
         title_font = ImageFont.truetype(FONT, TITLE_FONT_SIZE)
         width1, width2 = title_font.getlength(line1), title_font.getlength(line2)
-        if max(width1, width2) > 1000:
+        year_width = title_font.getlength("2026")
+        combined_width = width2 + TITLE_GAP + year_width
+        line2_x = (1080 - combined_width) / 2
+        year_x = line2_x + width2 + TITLE_GAP
+        if max(width1, combined_width) > 1000:
             sys.exit(f"ÉCHEC : titre trop long pour l'écran: {line1} / {line2}")
         fade_duration = min(1.2, total_seconds)
         fade_start = max(0.0, total_seconds - fade_duration)
@@ -268,7 +272,9 @@ def main():
             f"drawtext=fontfile='{FONT}':text='{line1}':fontcolor=white:fontsize=72:"
             "shadowcolor=black@0.78:shadowx=2:shadowy=3:x=(w-text_w)/2:y=245,"
             f"drawtext=fontfile='{FONT}':text='{line2}':fontcolor={accent}:fontsize=72:"
-            "shadowcolor=black@0.78:shadowx=2:shadowy=3:x=(w-text_w)/2:y=335[vout]"
+            f"shadowcolor=black@0.78:shadowx=2:shadowy=3:x={line2_x:.2f}:y=335,"
+            f"drawtext=fontfile='{FONT}':text='2026':fontcolor=0xE7BC68:fontsize=72:"
+            f"shadowcolor=black@0.78:shadowx=2:shadowy=3:x={year_x:.2f}:y=335[vout]"
         )
         filters.append(
             f"[{music_index}:a:0]atrim=duration={total_seconds:.3f},asetpts=PTS-STARTPTS,"
