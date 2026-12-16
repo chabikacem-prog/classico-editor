@@ -1,17 +1,12 @@
 name: Montage quotidien
 
 on:
+  # Trois montages chaque jour à minuit, heure locale de Montréal/Laval.
   schedule:
     - cron: '0 0 * * *'
       timezone: 'America/Toronto'
+  # Lancement manuel conservé pour les tests et les rattrapages.
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'scripts/montage/**'
-      - 'scripts/lib/dropbox_client.py'
-      - 'tests/test_selection.py'
-      - '.github/workflows/daily-editor.yml'
 
 permissions:
   contents: read
@@ -20,9 +15,10 @@ env:
   TZ: America/Toronto
   DROPBOX_APP_KEY: tux4gfzv4qf7bma
 
+# Ne jamais interrompre un rendu déjà commencé.
 concurrency:
   group: daily-editor-v2
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   daily:
