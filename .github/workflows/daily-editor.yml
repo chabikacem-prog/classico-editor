@@ -43,11 +43,10 @@ jobs:
 
       - name: Vérifier le code et la sélection des clips
         run: |
-          python3 -m py_compile scripts/montage/create_one.py scripts/montage/gemini_editor.py scripts/lib/dropbox_client.py
+          python3 -m py_compile scripts/montage/create_one.py scripts/montage/local_editor.py scripts/lib/dropbox_client.py
           python3 tests/test_selection.py
 
-      - name: Créer et téléverser un montage
+      - name: Créer et téléverser trois montages sans API payante
         env:
           DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python3 scripts/montage/create_one.py
