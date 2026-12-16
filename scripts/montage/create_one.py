@@ -172,9 +172,9 @@ def main():
     tracks.sort(key=lambda e: (e.get("client_modified", ""), e.get("name", "")), reverse=True)
 
     usable_sources = []
-    for item in sources:
-        if len(usable_sources) >= 12:
-            break
+    # Balanced sample: newest and oldest uploads, not only latest clips.
+    candidate_sources = sources if len(sources) <= 12 else sources[:6] + sources[-6:]
+    for item in candidate_sources:
         target = INPUT / f"source_{len(usable_sources) + 1}{pathlib.Path(item['name']).suffix.lower()}"
         download(token, item["path_lower"], target)
         info = probe(target)
