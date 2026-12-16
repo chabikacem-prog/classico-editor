@@ -124,7 +124,18 @@ def select_sequences(clips, history, day):
     if len(clips) < 5:
         raise RuntimeError("Au moins 5 clips utilisables sont requis pour varier trois montages.")
     usage = history.setdefault("clips", {})
-    ordered = sorted(clips, key=lambda c: (usage.get(c["id"], {}).get("uses", 0), 0 if not usage.get(c["id"]) else 1, -c["modified_ts"], c["name"].lower()))
+    # Prioritize low-use clips, then alternate newest and oldest within each tier.
+    tiers = {}
+    for clip in clips:
+        count = usage.get(clip["id"], {}).get("uses", 0)
+        tiers.setdefault(count, []).append(clip)
+    ordered = []
+    for count in sorted(tiers):
+        tier = sorted(tiers[count], key=lambda c: (c["modified_ts"], c["name"].lower()), reverse=True)
+        while tier:
+            ordered.append(tier.pop(0))
+            if tier:
+                ordered.append(tier.pop(-1))
     n = len(ordered)
     starts = [0, max(1, n // 3), max(2, (2 * n) // 3)]
     sequences, seen_sets = [], set()
