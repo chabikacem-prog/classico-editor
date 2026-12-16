@@ -10,6 +10,7 @@ on:
     paths:
       - 'scripts/montage/**'
       - 'scripts/lib/dropbox_client.py'
+      - 'tests/test_selection.py'
       - '.github/workflows/daily-editor.yml'
 
 permissions:
