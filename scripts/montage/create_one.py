@@ -14,9 +14,9 @@ import uuid
 
 from PIL import ImageFont
 try:
-    from gemini_editor import build_edit_plans
+    from gemini_editor import build_edit_plans, review_render
 except ModuleNotFoundError:
-    from scripts.montage.gemini_editor import build_edit_plans
+    from scripts.montage.gemini_editor import build_edit_plans, review_render
 
 ROOT = pathlib.Path.cwd()
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -300,6 +300,7 @@ def main():
         if video.get("codec_name") != "h264" or video.get("pix_fmt") != "yuv420p" or audio.get("codec_name") != "aac":
             sys.exit(f"ÉCHEC validation : codec ou pixel format incorrect dans {output.name}.")
         run(["ffmpeg", "-v", "error", "-i", str(output), "-f", "null", "-"])
+        review_render(output, line1 + " / " + line2 + " / CLASSICO PRESENTS / 2026")
         rendered.append({
             "local": output, "remote": f"/Classico/finished video/{output.name}",
             "sources": [x["name"] for x in sequence], "music": usable_tracks[index]["name"], "seconds": secs,
