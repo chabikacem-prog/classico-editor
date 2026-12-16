@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Regression tests for Classico clip rotation."""
+import pathlib
+import sys
 import unittest
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from scripts.montage.create_one import select_sequences
 
 
