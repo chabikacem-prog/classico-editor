@@ -64,9 +64,9 @@ def download(token, path, dest):
             f.write(chunk)
     return dest
 
-def upload(token, local_path, remote_path):
+def upload(token, local_path, remote_path, mode="add"):
     data = Path(local_path).read_bytes()
-    args = {"path": remote_path, "mode": "add", "autorename": False, "strict_conflict": True}
+    args = {"path": remote_path, "mode": mode, "autorename": False, "strict_conflict": mode == "add"}
     req = urllib.request.Request(
         f"{CONTENT}/files/upload", data=data, method="POST",
         headers={"Authorization": f"Bearer {token}",
