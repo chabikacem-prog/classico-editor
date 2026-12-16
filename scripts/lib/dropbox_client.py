@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -69,14 +70,40 @@ def upload(token, local_path, remote_path, mode="add"):
     args = {"path": remote_path, "mode": mode, "autorename": False}
     if mode == "add":
         args["strict_conflict"] = True
-    req = urllib.request.Request(
-        f"{CONTENT}/files/upload", data=data, method="POST",
-        headers={"Authorization": f"Bearer {token}",
-                 "Content-Type": "application/octet-stream",
-                 "Dropbox-API-Arg": json.dumps(args, ensure_ascii=True)})
-    try:
-        with urllib.request.urlopen(req, timeout=600) as r:
-            result = json.load(r)
-    except urllib.error.HTTPError as e:
-        sys.exit(f"ÉCHEC : upload Dropbox (HTTP {e.code}) : {e.read().decode()[:300]}")
-    return result
+
+    # Retry only transient network/server failures. Never mask permanent Dropbox errors.
+    for attempt in range(5):
+        req = urllib.request.Request(
+            f"{CONTENT}/files/upload", data=data, method="POST",
+            headers={"Authorization": f"Bearer {token}",
+                     "Content-Type": "application/octet-stream",
+                     "Dropbox-API-Arg": json.dumps(args, ensure_ascii=True)})
+        try:
+            with urllib.request.urlopen(req, timeout=600) as r:
+                result = json.load(r)
+            if result.get("size") != len(data):
+                raise RuntimeError(
+                    f"Dropbox a confirmé une taille inattendue pour {remote_path}: "
+                    f"{result.get('size')} au lieu de {len(data)} octets.")
+            print(f"UPLOAD CONFIRMÉ : {remote_path} ({len(data)} octets)")
+            return result
+        except urllib.error.HTTPError as e:
+            transient = e.code == 429 or 500 <= e.code <= 599
+            detail = e.read().decode(errors="replace")[:300]
+            if not transient or attempt == 4:
+                raise RuntimeError(
+                    f"Échec définitif du téléversement Dropbox (HTTP {e.code}) "
+                    f"pour {remote_path}: {detail}") from e
+            retry_after = e.headers.get("Retry-After")
+            delay = min(60, int(retry_after)) if retry_after and retry_after.isdigit() else 2 ** attempt
+            print(f"Dropbox temporairement indisponible (HTTP {e.code}); nouvel essai dans {delay}s.")
+            time.sleep(delay)
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            if attempt == 4:
+                raise RuntimeError(
+                    f"Connexion Dropbox toujours indisponible après 5 essais pour {remote_path}: {e}") from e
+            delay = 2 ** attempt
+            print(f"Connexion Dropbox interrompue; nouvel essai dans {delay}s.")
+            time.sleep(delay)
+
+    raise RuntimeError(f"Échec du téléversement Dropbox pour {remote_path}.")
