@@ -42,11 +42,11 @@ TRACK_NAMES = [
 ]
 
 COPY = [
-    ("LOOKING WHERE TO WATCH", "DOOMSDAY?"),
-    ("WHERE TO WATCH", "DOOMSDAY?"),
-    ("WANT TO WATCH", "DOOMSDAY?"),
-    ("SEARCHING WHERE TO WATCH", "DOOMSDAY?"),
-    ("LOOKING FOR", "DOOMSDAY STREAMING?"),
+    "LOOKING WHERE TO WATCH",
+    "WHERE TO WATCH",
+    "WANT TO WATCH",
+    "SEARCHING WHERE TO WATCH",
+    "LOOKING FOR",
 ]
 ACCENTS = ["0xE7BC68", "0xD6DCE5", "0xB96B68", "0xE7BC68"]
 
@@ -147,10 +147,9 @@ def main():
             print(f"DÉJÀ PRÉSENT : {date_folder}/{filename}")
             continue
 
-        text1, text2 = COPY[(index - 1) % len(COPY)]
-        accent = ACCENTS[(index - 1) % len(ACCENTS)]
-        if max(font.getlength(text1), font.getlength(text2)) > 990:
-            raise RuntimeError(f"Texte trop large pour le format vertical : {text1} / {text2}")
+        text1 = COPY[(index - 1) % len(COPY)]
+        if font.getlength(text1) > 990:
+            raise RuntimeError(f"Texte trop large pour le format vertical : {text1}")
 
         inputs = []
         filters = []
@@ -179,10 +178,12 @@ def main():
             f"drawtext=fontfile='{FONT}':text='C L A S S I C O  P R E S E N T S':"
             "fontcolor=0xF4F1E9:fontsize=27:shadowcolor=black@0.72:shadowx=1:shadowy=2:"
             "x=(w-text_w)/2:y=160,"
-            f"drawtext=fontfile='{FONT}':text='{text1}':fontcolor=white:fontsize=58:"
+            f"drawtext=fontfile='{FONT}':text='{text1}':fontcolor=white:fontsize=54:"
             f"shadowcolor=black@0.82:shadowx=2:shadowy=3:x={x1}:y=245,"
-            f"drawtext=fontfile='{FONT}':text='{text2}':fontcolor={accent}:fontsize=58:"
-            f"shadowcolor=black@0.82:shadowx=2:shadowy=3:x={x2}:y=325[vout]"
+            f"drawtext=fontfile='{FONT}':text='DOOMSDAY':fontcolor=0x39C65A:fontsize=64:"
+            f"shadowcolor=black@0.82:shadowx=2:shadowy=3:x=(w-text_w)/2:y=315,"
+            f"drawtext=fontfile='{FONT}':text='FOR FREE?':fontcolor=0x39C65A:fontsize=58:"
+            f"shadowcolor=black@0.82:shadowx=2:shadowy=3:x=(w-text_w)/2:y=390[vout]"
         )
         fade = min(1.0, total)
         filters.append(
@@ -208,7 +209,7 @@ def main():
             raise RuntimeError(f"Résolution incorrecte : {filename}")
         if video.get("codec_name") != "h264" or video.get("pix_fmt") != "yuv420p" or audio.get("codec_name") != "aac":
             raise RuntimeError(f"Codec incorrect : {filename}")
-        review_render(output, f"{text1} / {text2} / CLASSICO PRESENTS")
+        review_render(output, f"{text1} / DOOMSDAY / FOR FREE? / CLASSICO PRESENTS")
         remote = f"{date_folder}/{filename}"
         upload(token, output, remote)
         print(
