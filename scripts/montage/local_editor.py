@@ -58,7 +58,7 @@ def build_edit_plans(clips, history):
     if len(chosen) != 3:
         raise RuntimeError("Pas assez de combinaisons de clips anciens et récents.")
     titles = [
-        ("LOOK WHAT YOU FOUND", "STREAMING FINDS", "gold"),
+        ("LOOK WHAT I FOUND", "STREAMING FINDS", "gold"),
         ("A WORLD TO EXPLORE", "ON SCREEN", "silver"),
         ("YOUR NEXT DISCOVERY", "STREAMING", "muted_red"),
     ]
