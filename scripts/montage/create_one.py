@@ -230,7 +230,9 @@ def main():
             f"drawtext=fontfile='{FONT}':text='{line2}':fontcolor={accent}:fontsize=72:"
             f"shadowcolor=black@0.78:shadowx=2:shadowy=3:x={line2_x:.2f}:y=335,"
             f"drawtext=fontfile='{FONT}':text='2026':fontcolor=0xE7BC68:fontsize=72:"
-            f"shadowcolor=black@0.78:shadowx=2:shadowy=3:x={year_x:.2f}:y=335[vout]"
+            f"shadowcolor=black@0.78:shadowx=2:shadowy=3:x={year_x:.2f}:y=335,"
+            f"drawtext=fontfile='{FONT}':text='LINK IN BIO':fontcolor=0xF4F1E9:fontsize=38:"
+            "shadowcolor=black@0.78:shadowx=2:shadowy=3:x=(w-text_w)/2:y=1430[vout]"
         )
         filters.append(
             f"[{music_index}:a:0]atrim=duration={total_seconds:.3f},asetpts=PTS-STARTPTS,"
@@ -251,7 +253,7 @@ def main():
         if video.get("codec_name") != "h264" or video.get("pix_fmt") != "yuv420p" or audio.get("codec_name") != "aac":
             sys.exit(f"ÉCHEC validation : codec ou pixel format incorrect dans {output.name}.")
         run(["ffmpeg", "-v", "error", "-i", str(output), "-f", "null", "-"])
-        review_render(output, line1 + " / " + line2 + " / CLASSICO PRESENTS / 2026")
+        review_render(output, line1 + " / " + line2 + " / CLASSICO PRESENTS / 2026 / LINK IN BIO")
         rendered.append({
             "local": output, "remote": f"/Classico/finished video/{output.name}",
             "sources": [x["name"] for x in sequence], "music": usable_tracks[index]["name"], "seconds": secs,
